@@ -1,7 +1,7 @@
 <div align="center">
   <img src="docs/assets/app-icon.png" width="112" alt="CampusLink 图标" />
   <h1>CampusLink · 超级链路</h1>
-  <p><strong>把多个独立网络出口，组织成一张清晰可见的连接图。</strong></p>
+  <p><strong>干掉你的学校&公司可悲的限速</strong></p>
   <p>一张有线网卡 · 多个虚拟出口 · 新连接轮询分流</p>
   <p>
     <a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><img alt="最新版本" src="https://img.shields.io/github/v/release/youzi-studio/CampusLink?include_prereleases&display_name=tag&style=flat-square&color=34b69a" /></a>
