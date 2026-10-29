@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="460" viewBox="0 0 1280 460" role="img" aria-labelledby="title desc">
+  <title id="title">CampusLink · 超级链路</title>
+  <desc id="desc">macOS 多出口链路聚合。独立出口、连接分流、实时可见。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#0B1526"/><stop offset="1" stop-color="#102E37"/></linearGradient>
+    <linearGradient id="line"><stop stop-color="#43D9C0" stop-opacity=".2"/><stop offset="1" stop-color="#72F3D1"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#29CFA8" stop-opacity=".2"/><stop offset="1" stop-color="#29CFA8" stop-opacity="0"/></radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#91C9C3" stroke-opacity=".06"/></pattern>
+  </defs>
+  <rect width="1280" height="460" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="460" rx="24" fill="url(#grid)"/>
+  <ellipse cx="1000" cy="230" rx="330" ry="290" fill="url(#glow)"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC',sans-serif">
+    <rect x="64" y="58" width="276" height="30" rx="15" fill="#153D40" stroke="#2E6B65"/>
+    <circle cx="82" cy="73" r="4" fill="#72F3D1"/>
+    <text x="96" y="78" fill="#A4F4DF" font-size="12" font-weight="600" letter-spacing="1.2">NATIVE macOS · OPEN SOURCE</text>
+    <text x="62" y="165" fill="#F1F8FA" font-size="64" font-weight="750" letter-spacing="-2">CampusLink</text>
+    <text x="66" y="218" fill="#7CE8D1" font-size="34" font-weight="600" letter-spacing="6">超级链路</text>
+    <text x="66" y="280" fill="#D9E7EB" font-size="22">多个出口，分担并发连接。</text>
+    <text x="66" y="316" fill="#90AAB5" font-size="16">独立 MAC / IPv4 · 按连接分流 · 系统聚合与局域网共享</text>
+    <g fill="#B6CDD4" font-size="13" font-weight="500">
+      <rect x="66" y="365" width="108" height="32" rx="8" fill="#FFFFFF" fill-opacity=".055"/><text x="86" y="386">SwiftUI 原生</text>
+      <rect x="186" y="365" width="108" height="32" rx="8" fill="#FFFFFF" fill-opacity=".055"/><text x="202" y="386">10 / 32 / 128</text>
+      <rect x="306" y="365" width="108" height="32" rx="8" fill="#FFFFFF" fill-opacity=".055"/><text x="329" y="386">GPL-3.0</text>
+    </g>
+    <g fill="none" stroke="url(#line)" stroke-width="2">
+      <path d="M758 230C805 230 790 115 850 115H900Q930 115 930 145V230H1005"/>
+      <path d="M758 230C805 230 790 175 850 175H900Q930 175 930 200V230H1005"/>
+      <path d="M758 230H1005"/>
+      <path d="M758 230C805 230 790 285 850 285H900Q930 285 930 260V230H1005"/>
+      <path d="M758 230C805 230 790 345 850 345H900Q930 345 930 315V230H1005"/>
+      <path d="M1045 230H1130" stroke="#8AFADE" stroke-width="3"/>
+    </g>
+    <rect x="706" y="204" width="52" height="52" rx="13" fill="#173640" stroke="#448C87"/>
+    <path d="M720 220H744V238H738V243H726V238H720Z" fill="none" stroke="#9EF5DF" stroke-width="2"/>
+    <g fill="#153A42" stroke="#438B81">
+      <rect x="836" y="99" width="52" height="32" rx="8"/><rect x="836" y="159" width="52" height="32" rx="8"/>
+      <rect x="836" y="214" width="52" height="32" rx="8"/><rect x="836" y="269" width="52" height="32" rx="8"/>
+      <rect x="836" y="329" width="52" height="32" rx="8"/>
+    </g>
+    <g fill="#9DF4DD" font-size="12" font-weight="600" text-anchor="middle"><text x="862" y="120">01</text><text x="862" y="180">02</text><text x="862" y="235">03</text><text x="862" y="290">···</text><text x="862" y="350">128</text></g>
+    <circle cx="1025" cy="230" r="43" fill="#173E45" stroke="#5BD8BD" stroke-width="1.5"/>
+    <circle cx="1025" cy="230" r="32" fill="none" stroke="#5BD8BD" stroke-opacity=".25"/>
+    <path d="M1011 230H1039M1025 216V244M1015 220L1035 240M1035 220L1015 240" stroke="#B3FFE9" stroke-width="2" stroke-linecap="round"/>
+    <rect x="1130" y="207" width="54" height="40" rx="6" fill="#1B3C46" stroke="#83CDBD"/>
+    <path d="M1157 248V257M1145 258H1169" stroke="#83CDBD" stroke-width="2" stroke-linecap="round"/>
+    <g fill="#87AEB6" font-size="12" text-anchor="middle"><text x="732" y="284">有线网卡</text><text x="862" y="391">虚拟出口</text><text x="1025" y="295">连接调度</text><text x="1157" y="284">本机 / 局域网</text></g>
+    <g fill="#B4FFE7"><circle cx="809" cy="145" r="3"/><circle cx="913" cy="175" r="3"/><circle cx="969" cy="230" r="3"/><circle cx="815" cy="317" r="3"/><circle cx="1100" cy="230" r="3"/></g>
+  </g>
+</svg>

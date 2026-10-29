@@ -9,9 +9,10 @@ SIGN_IDENTITY=""
 SIGN_TEAM=""
 APP_PROFILE=""
 EXTENSION_PROFILE=""
+LOCAL_CORE_DIR=""
 while [ "${#}" -gt 0 ]; do
     case "${1}" in
-        --arch|--identity|--team-id|--app-profile|--extension-profile)
+        --arch|--identity|--team-id|--app-profile|--extension-profile|--core-dir)
             [ "${#}" -ge 2 ] || { echo "${1} 缺少参数" >&2; exit 2; }
             case "${1}" in
                 --arch) TARGET_ARCH="${2}" ;;
@@ -19,11 +20,13 @@ while [ "${#}" -gt 0 ]; do
                 --team-id) SIGN_TEAM="${2}" ;;
                 --app-profile) APP_PROFILE="${2}" ;;
                 --extension-profile) EXTENSION_PROFILE="${2}" ;;
+                --core-dir) LOCAL_CORE_DIR="${2}" ;;
             esac
             shift 2
             ;;
         --help|-h)
-            echo "用法：bash scripts/build.sh [--arch arm64|x86_64]"
+            echo "用法：bash scripts/build.sh [--arch arm64|x86_64] [--core-dir PATH]"
+            echo "--core-dir 使用该目录中通过清单校验的本地核心 mihomo 和 manifest.json。"
             echo "正式签名：另加 --identity 'Developer ID Application: …' --team-id TEAMID --app-profile /path/host.provisionprofile --extension-profile /path/extension.provisionprofile"
             echo "默认生成内置 mihomo 的本地预览包；TUN 接管需运行时管理员授权，临时签名不具备激活 NE 系统扩展的权限。"
             exit 0 ;;
@@ -56,7 +59,26 @@ mkdir -p "${ARCH_DIST_DIR}"
 echo "构建 CampusLink / CampusWorker / CampusFlowProvider（${TARGET_ARCH}，Release）……"
 swift build --configuration release --arch "${TARGET_ARCH}"
 BIN_DIR="$(swift build --configuration release --arch "${TARGET_ARCH}" --show-bin-path)"
-python3 "${PROJECT_DIR}/scripts/fetch-core.py" --arch "${TARGET_ARCH}" --output-dir "${DIST_DIR}"
+if [ -n "${LOCAL_CORE_DIR}" ]; then
+    LOCAL_CORE_DIR="$(python3 -c 'import pathlib,sys; print(pathlib.Path(sys.argv[1]).resolve())' "${LOCAL_CORE_DIR}")"
+    python3 - "${LOCAL_CORE_DIR}" "${TARGET_ARCH}" <<'PY'
+from pathlib import Path
+import hashlib
+import json
+import sys
+directory, arch = Path(sys.argv[1]), sys.argv[2]
+manifest = json.loads((directory / 'manifest.json').read_text())
+if (manifest.get('schema_version'), manifest.get('project'), manifest.get('version'), manifest.get('architecture')) != (1, 'mihomo', 'v1.19.33', arch):
+    raise SystemExit('本地核心清单与打包版本或架构不匹配。')
+actual = hashlib.sha256((directory / 'mihomo').read_bytes()).hexdigest()
+if actual != manifest.get('unpacked_binary_sha256'):
+    raise SystemExit('本地核心内容与清单 SHA-256 不匹配。')
+PY
+    CORE_INPUT_DIR="${LOCAL_CORE_DIR}"
+else
+    python3 "${PROJECT_DIR}/scripts/fetch-core.py" --arch "${TARGET_ARCH}" --output-dir "${DIST_DIR}"
+    CORE_INPUT_DIR="${DIST_DIR}/cores/${TARGET_ARCH}"
+fi
 swift "${PROJECT_DIR}/scripts/make-icon.swift" "${DIST_DIR}/AppIcon.icns"
 STAGED_APP="${STAGING_DIR}/CampusLink.app"
 MACOS_DIR="${STAGED_APP}/Contents/MacOS"
@@ -82,8 +104,8 @@ strip_bundle_metadata() {
 cp "${BIN_DIR}/CampusLink" "${MACOS_DIR}/CampusLink"
 cp "${BIN_DIR}/CampusWorker" "${MACOS_DIR}/CampusWorker"
 cp "${BIN_DIR}/CampusFlowProvider" "${EXTENSION_EXECUTABLE}"
-cp "${DIST_DIR}/cores/${TARGET_ARCH}/mihomo" "${RESOURCES_DIR}/mihomo"
-cp "${DIST_DIR}/cores/${TARGET_ARCH}/manifest.json" "${RESOURCES_DIR}/mihomo-manifest.json"
+cp "${CORE_INPUT_DIR}/mihomo" "${RESOURCES_DIR}/mihomo"
+cp "${CORE_INPUT_DIR}/manifest.json" "${RESOURCES_DIR}/mihomo-manifest.json"
 cp "${DIST_DIR}/AppIcon.icns" "${RESOURCES_DIR}/AppIcon.icns"
 cp "${DIST_DIR}/licenses/mihomo-LICENSE" "${RESOURCES_DIR}/Licenses/mihomo-LICENSE"
 cp "${PROJECT_DIR}/LICENSE" "${RESOURCES_DIR}/Licenses/CampusLink-LICENSE"
@@ -169,7 +191,7 @@ manifest = json.loads((resources / 'mihomo-manifest.json').read_text(encoding='u
 if hashlib.sha256((resources / 'mihomo').read_bytes()).hexdigest() != manifest['bundled_binary_sha256']:
     raise SystemExit('宿主签名后内核与清单哈希不一致')
 PY
-SOURCE_FILES=(Package.swift Sources ExtensionResources Tests Assets scripts docs README.md 使用说明.md LICENSE THIRD_PARTY_NOTICES.md TODO.md .gitignore)
+SOURCE_FILES=(Package.swift Sources ExtensionResources Tests Assets scripts docs README.md 使用说明.md LICENSE THIRD_PARTY_NOTICES.md CONTRIBUTING.md TODO.md .gitignore)
 COPYFILE_DISABLE=1 tar -czf "${STAGING_DIR}/CampusLink-${APP_VERSION}-source.tar.gz" "${SOURCE_FILES[@]}"
 mkdir -p "${DIST_DIR}/source"
 mv -f "${STAGING_DIR}/CampusLink-${APP_VERSION}-source.tar.gz" "${DIST_DIR}/source/"

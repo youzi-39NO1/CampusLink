@@ -1,107 +1,186 @@
-# CampusLink · 超级链路
+<div align="center">
+  <img src="docs/assets/app-icon.png" width="112" alt="CampusLink 图标" />
+  <h1>CampusLink · 超级链路</h1>
+  <p><strong>把多个独立网络出口，组织成一张清晰可见的连接图。</strong></p>
+  <p>一张有线网卡 · 多个虚拟出口 · 新连接轮询分流</p>
+  <p>
+    <a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><img alt="最新版本" src="https://img.shields.io/github/v/release/youzi-studio/CampusLink?include_prereleases&display_name=tag&style=flat-square&color=34b69a" /></a>
+    <a href="https://github.com/youzi-studio/CampusLink/releases"><img alt="macOS" src="https://img.shields.io/badge/platform-macOS%2013%2B-1d6470?style=flat-square" /></a>
+    <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/github/license/youzi-studio/CampusLink?style=flat-square&color=486bba" /></a>
+    <a href="https://github.com/youzi-studio/CampusLink/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/youzi-studio/CampusLink?style=flat-square&color=d48b38" /></a>
+  </p>
+  <p>
+    <a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>下载 macOS 版本 →</strong></a>
+    &nbsp;·&nbsp;
+    <a href="使用说明.md">使用说明</a>
+    &nbsp;·&nbsp;
+    <a href="docs/NETWORK_DESIGN.md">工作原理</a>
+  </p>
+</div>
 
-CampusLink 是一个面向 macOS 的多出口链路聚合实验项目。它在**同一张物理有线网卡上创建多个独立 MAC 的虚拟出口**，为每个出口配置独立 IPv4，再将新建连接轮询分配到通过联网检查的出口。
+<p align="center">
+  <img src="docs/assets/hero.svg" alt="CampusLink 超级链路：独立出口、连接调度、实时可见" width="100%" />
+</p>
 
-应用提供 SwiftUI 界面、最多 128 个出口的同屏链路图，以及两种转发方式：本机 IPv4 系统聚合和供其他设备显式接入的局域网代理。转发核心为内置、固定版本的 [mihomo v1.19.33](https://github.com/MetaCubeX/mihomo/tree/v1.19.33)，只生成绑定本机接口的直连出口。
+<p align="center">
+  <a href="#下载安装"><strong>获取应用</strong></a> ·
+  <a href="#功能一览">功能一览</a> ·
+  <a href="#快速开始">快速开始</a> ·
+  <a href="#工作方式">工作方式</a> ·
+  <a href="#常见问题">常见问题</a>
+</p>
 
-**当前为实验预览。** 构建、签名和离线回归不能替代真实网络验收；完整系统流量转发、长期稳定性、停止恢复，以及真实局域网客户端的连接和认证仍需进一步验证。具体范围见 [验证记录](docs/VALIDATION.md)。
+> **实验预览**：真实局域网客户端、完整系统转发、长期运行和异常恢复尚未完成全面验收。请在可恢复的测试网络中使用，不要把离线测试或构建成功当作网络可用性保证。已验证范围见[验证记录](docs/VALIDATION.md)。
 
-## 能做什么
+## 下载安装
 
-- 在一张有线网卡上创建多个具有独立 MAC 的虚拟出口，支持单个和批量添加、删除、启用、停用及清空 IP。
-- 手动填写 IPv4，或点击“自动配置 IP”，通过一次 ARP 探测为启用且留空的出口填写地址。
-- 使用本机系统聚合，自动处理普通应用的 IPv4 TCP/UDP 新连接。
-- 使用独立的局域网 HTTP／HTTPS CONNECT／SOCKS5 TCP 代理，让其他设备通过多出口访问网络。
-- 查看出口状态、IP、实时上下行、物理协商速率及实际入池数；最多 128 个出口同屏显示，有接口流量时播放链路动画。
-- 切换低功耗、标准和暴力聚合档位，自动调整出口数量并保存缩减后的备用配置。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Apple Silicon</h3>
+      <p>适用于 M1、M2、M3、M4 系列 Mac</p>
+      <p><a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
+      <p>下载名称包含 <code>arm64</code> 的 ZIP，并校验配套 <code>.sha256</code> 文件。</p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Intel</h3>
+      <p>适用于支持 macOS 13+ 的 Intel Mac</p>
+      <p><a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
+      <p>下载名称包含 <code>x86_64</code> 的 ZIP，并校验配套 <code>.sha256</code> 文件。尚未在 Intel 真机上验收。</p>
+    </td>
+  </tr>
+</table>
 
-本项目不实现 DHCP，不导入远端代理节点或订阅，也不提供代理配置下载。所有业务出口直接访问目标，不需要另装 Clash 或其他代理客户端。
+**首次打开：** 下载并解压 ZIP，将 `CampusLink.app` 移至“应用程序”。本预览采用本地临时签名，尚未通过 Apple 公证；macOS 首次拦截时，可在 Finder 中按住 Control 点按应用并选择“打开”。运行网络功能时，系统会请求管理员授权。
 
-## 三种运行入口
+每个版本的发布说明、校验值及对应源码见 [GitHub Releases](https://github.com/youzi-studio/CampusLink/releases)。
 
-| 入口 | 用途 | 流量范围 |
-| --- | --- | --- |
-| 主页“启动聚合” | 让本机浏览器、下载器等使用多出口 | IPv4 TCP/UDP 经专用 TUN 转发；IPv6 保持系统原路径 |
-| 高级“局域网分流代理” | 给同一局域网的其他设备提供显式代理 | HTTP、HTTPS CONNECT、SOCKS5 TCP；客户端自行填写地址与凭据 |
-| 高级“仅创建出口” | 创建网口和地址，查看接口状态 | 创建出口及所需作用域路由，不启动转发核心或接管本机流量 |
+## 功能一览
 
-这三个入口互斥，切换前需要停止当前会话。高级面板中的局域网代理不创建系统 TUN 接管路由，也不修改 macOS 的系统代理设置。
+| 出口配置 | 本机聚合 | 局域网共享 | 即时观测 |
+| --- | --- | --- | --- |
+| 虚拟出口可增删与批量管理 | IPv4 TCP/UDP 新连接轮询分流 | HTTP、HTTPS CONNECT、SOCKS5 TCP | 端口状态、IP 与实时流量 |
+| 每出口独立 MAC 与手动 IPv4 | 直连出口，无需远端节点 | 认证默认开启、密码存入钥匙串 | 最多 128 个出口同屏链路图 |
+| ARP 冲突探测后自动填入空 IP | IPv6 保持系统原路径 | 单局域网地址，限制来源网段 | 物理协商速率与入池数量 |
+| 档位调整时保留备用 IP 配置 | 需管理员授权创建系统网络资源 | 不接管 Mac 的系统网络流量 | 实际收发驱动的链路动画 |
 
-局域网代理默认使用端口 **18798**，默认启用账号密码认证，密码保存在 macOS 钥匙串。监听绑定所选的单个本机私有 IPv4，只允许该地址实际子网内的客户端接入；HTTP 与 SOCKS5 共用一个端口。首版不支持 SOCKS5 UDP 转发。详细接法见 [局域网代理说明](docs/LAN_PROXY.md)。
+### 一张网卡，多条独立路径
 
-## 聚合档位
+<p align="center">
+  <img src="docs/assets/topology.svg" alt="物理网卡分支到独立虚拟出口，由轮询调度新连接供本机或局域网设备使用" width="100%" />
+</p>
 
-| 档位 | 出口数量上限 | 本机 TUN 协议栈 | 界面与统计 |
+### 三档出口规模
+
+| 档位 | 最多出口 | 本机 TUN 协议栈 | 适合场景 |
 | --- | ---: | --- | --- |
-| 低功耗 | 10 | gVisor | 关闭流动光点，界面和统计约每 2 秒更新 |
-| 标准 | 32 | gVisor | 界面约每 0.5 秒、统计约每 1 秒更新 |
-| 暴力聚合（实验） | 128 | mixed | TCP 使用系统协议栈、UDP 使用 gVisor，刷新与标准相同 |
+| 低功耗 | 10 | gVisor | 降低界面刷新与动画开销 |
+| 标准 | 32 | gVisor | 默认选项，兼顾规模与资源 |
+| 暴力聚合（实验） | 128 | mixed：TCP 系统协议栈、UDP gVisor | 实验较大连接池，效果需实测 |
 
-首次使用为**标准档位、10 个出口**。停止后主动切换到另一档位时，出口列表自动调整为 **10／32／128** 个：缩减时将尾部出口的 IP 和启用状态保存为备用，扩容时优先恢复备用，不足部分新增为空 IP。读取已有配置或重选当前档位不会自动补齐数量。
+新连接按轮询方式选取出口，连接建立后固定。**单条 TCP 连接不会拆分到多个出口；增加出口也不会提高网卡的协商速率。** 实际多连接吞吐受物理链路、服务器、上游策略、可用地址和并发数限制。本方案不等同于 LACP，也不保证带宽线性增加。
 
-手动添加也优先恢复备用；单条或批量删除会移除所选配置，不转存备用。备用配置不创建网口、不入池，当前和备用配置合计最多 128 个。切档不会自动探测 IP 或启动网络。
+## 快速开始
 
-局域网代理没有 TUN，因此 mixed 协议栈不参与其转发路径；该模式下档位仍控制出口数量和界面统计频率。各档的实际吞吐与能耗需要实测，暴力聚合不保证最快。
+1. 在“网络设置”选择连接有线网络的物理网卡。
+2. 填写真实网关和掩码，为启用的出口手动设置同网段 IPv4，或使用“自动配置 IP”按钮进行 ARP 冲突探测。
+3. 需要本机使用时，点击“启动聚合”；需要其他局域网设备显式接入时，在高级面板配置并启动“局域网分流代理”。
+4. 首次授权后，等待出口连通性检查完成；使用结束后点击停止，并等待资源清理完成。
 
-## 开始使用
+**上游网络必须允许同一物理端口使用多个 MAC 和 IPv4。** ARP 无回应不代表 DHCP 租约或地址获得上游授权；CampusLink 不提供 DHCP。完整步骤与排障见[使用说明](使用说明.md)。
 
-需要 macOS 13 或以上、可用的有线以太网接口，以及允许多个 MAC／IPv4 地址使用的上游网络。启动出口和转发服务时会请求管理员授权。主系统聚合和局域网代理不依赖付费 Apple Developer 账号，也不需要启用 Network Extension。
+## 工作方式
 
-1. 在“网络设置”选择实际有线网卡，填写网关和子网掩码。
-2. 选择需要的出口，手动填写 IP，或点击“自动配置 IP”。探测只处理启用且 IP 为空的出口，保留已有地址并避开备用 IP。
-3. 本机使用时点击主页“启动聚合”；其他设备使用时打开高级面板，配置并启动“局域网分流代理”。
-4. 等待状态确认运行。停止时使用当前模式的停止按钮，等待核心、接口和路由清理完成。
+<details>
+  <summary><strong>本机系统聚合</strong></summary>
 
-完整步骤、界面说明及排查方法见 [使用说明](使用说明.md)。
+创建专用 TUN，将新建的 IPv4 TCP/UDP 连接交给内置固定版本的 mihomo，并在通过 HTTPS 连通性检查的直连出口间轮询。应用无需设置 HTTP/SOCKS 代理，也无需安装 Clash 或导入远端节点。IPv6 不由该 TUN 接管。
 
-## 聚合的边界
+</details>
 
-新连接按轮询方式选择出口，建立后固定在该出口。**单条 TCP 连接不会拆到多个出口，虚拟出口数量也不会提高物理网口的协商速率。** 多连接能否增加总吞吐，取决于物理链路、服务器、上游带宽、地址授权和网络限速方式；这套方案不等同于 LACP。
+<details>
+  <summary><strong>局域网分流代理</strong></summary>
 
-ARP 无回应只表示探测时未发现冲突，不代表获得地址租约或上游授权。自动探测支持 `/22` 至 `/30` 的子网；启动时还会复查地址冲突，并通过真实 HTTPS 请求筛选联网出口。单一检查目标通过不能证明所有网站、UDP 或整个网络可用。
+macOS 在所选私有 IPv4 与端口上开放 HTTP、HTTPS CONNECT 和 SOCKS5 TCP 代理。其他设备需在各自系统或应用内手动填写该地址和端口。默认启用认证，连接来源限定在所选接口的实际子网。该模式不修改 Mac 系统代理，不自动代理局域网设备上的所有应用，不支持 SOCKS5 UDP。
 
-系统聚合只接管 IPv4 TCP/UDP。IPv6、本地网段绕行、DNS 和第三方 VPN/TUN 共存有各自边界；已有接管路由、接口占用或归属不明确时，程序会拒绝覆盖或保留恢复记录。128 出口的资源占用、长期运行与故障恢复仍需实机验证，详见 [网络设计](docs/NETWORK_DESIGN.md)。
+</details>
+
+<details>
+  <summary><strong>仅创建出口</strong></summary>
+
+只创建并展示虚拟接口，不启动转发核心，也不接管本机流量。已经创建出口并不意味着普通应用会自动使用它们。
+
+</details>
+
+三个入口互斥。PF 与 Network Extension 仅保留为历史底层代码，当前界面没有这些入口。
 
 ## 从源码构建
 
-在 macOS 上安装 Xcode 或 Command Line Tools，准备 Swift 5.9 或以上及对应 macOS SDK、Python 3。构建脚本使用系统签名、图标和归档工具；缺少工具时会直接提示。
-
-先克隆仓库并进入项目目录：
+需要 macOS 13+、Swift 5.9+、Xcode 或 Command Line Tools、Python 3，以及对应 SDK。
 
 ```sh
 git clone https://github.com/youzi-studio/CampusLink.git
 cd CampusLink
-```
 
-Apple Silicon 原生构建：
-
-```sh
+# Apple Silicon
 bash scripts/build.sh --arch arm64
-```
 
-可选 Intel 构建：
-
-```sh
+# Intel（交叉构建不等同于 Intel 真机验证）
 bash scripts/build.sh --arch x86_64
 ```
 
-省略 `--arch` 时选择主机原生架构。应用输出到 `dist/arm64/CampusLink.app` 或 `dist/x86_64/CampusLink.app`，脚本同时生成对应 ZIP 和 SHA-256 文件。Intel 交叉编译成功不代表已经通过 Intel 真机验证。
+脚本在本地生成 `.app`、ZIP、SHA-256 和项目源码归档。默认开发构建从 mihomo 官方项目获取固定版本核心，核对哈希和 CPU 架构。**v0.3.0 发布包使用从同一固定源码自行编译的核心**，启用 `with_gvisor,no_easytier`；重建发布核心请使用配套源码附件与[核心构建步骤](docs/RELEASE.md)。临时签名包不会自动安装、启动网络服务或提交公证。
 
-缺少有效缓存时，脚本会联网获取固定版本的官方 mihomo 核心、许可证和源码归档，并核对哈希、架构、代码签名及打包清单。默认构建使用临时签名，不自动执行 Apple 公证、安装或网络接管。完整构建、签名和二进制分发要求见 [构建与发布](docs/RELEASE.md)。
-
-## 文档与贡献
+## 项目文档
 
 | 文档 | 内容 |
 | --- | --- |
-| [使用说明](使用说明.md) | 地址配置、运行入口、界面与故障排查 |
-| [局域网代理](docs/LAN_PROXY.md) | HTTP／SOCKS5 客户端接入、认证与来源限制 |
-| [网络设计](docs/NETWORK_DESIGN.md) | 接口、TUN、路由、健康检查及清理边界 |
-| [构建与发布](docs/RELEASE.md) | 按架构构建、签名、核心清单和发布材料 |
-| [验证记录](docs/VALIDATION.md) | 已执行的检查、证据及待完成验收 |
-| [第三方声明](THIRD_PARTY_NOTICES.md) | mihomo 的版本、来源、哈希和许可要求 |
+| [使用说明](使用说明.md) | IP 配置、批量操作、运行与故障排查 |
+| [局域网代理](docs/LAN_PROXY.md) | 认证、来源限制、客户端接入 |
+| [网络设计](docs/NETWORK_DESIGN.md) | 出口、TUN、路由、检查与清理 |
+| [验证记录](docs/VALIDATION.md) | 执行过的检查与待验收范围 |
+| [构建与发布](docs/RELEASE.md) | 架构、签名、发布材料与限制 |
+| [第三方声明](THIRD_PARTY_NOTICES.md) | mihomo 版本、来源与许可 |
+| [参与贡献](CONTRIBUTING.md) | 开发环境、验证和贡献流程 |
 
-欢迎提交问题和改进。报告网络问题时，请说明 macOS 版本、CPU 架构、所用模式、出口数量、网卡与上游网络条件、复现步骤，以及停止后是否恢复；可使用应用的“导出脱敏诊断”，分享前检查其中的个人信息。性能报告应同时记录应用有效吞吐、连接数量和物理协商速率。
+## 常见问题
+
+<details>
+  <summary><strong>需要 mihomo 配置、订阅或 Clash 客户端吗？</strong></summary>
+
+不需要。mihomo 是随应用打包的网络转发核心，CampusLink 只向它提供本机直连出口，不导入节点、订阅或翻墙配置。
+
+</details>
+
+<details>
+  <summary><strong>自动配置 IP 会申请 DHCP 地址吗？</strong></summary>
+
+不会。按钮执行 ARP 冲突探测，为空 IP 的启用出口挑选候选地址；它不会向 DHCP 服务器申请或续租地址。请确认网关、掩码及上游网络的地址分配规则。
+
+</details>
+
+<details>
+  <summary><strong>为什么单个下载连接没有成倍提速？</strong></summary>
+
+每条新连接选择一个出口后会固定使用它。单连接不会切成多个网络流量片段；更高总吞吐需要应用实际并发建立多个连接，并取决于上游和服务端限制。
+
+</details>
+
+<details>
+  <summary><strong>预览版适合长期或生产使用吗？</strong></summary>
+
+不适合。发布构建和离线回归尚不能证明真实网络行为。128 出口持续运行、完整 UDP/TCP、局域网客户端认证、多流性能与故障后恢复仍待验收。请在可恢复的网络中测试，检查并保留运行日志。
+
+</details>
+
+## 参与贡献
+
+欢迎通过 GitHub Issues 报告问题、通过 Pull Request 提交改进。提交问题时请提供 macOS 版本、芯片、运行入口、出口数量、复现步骤和停止后的网络状态。分享诊断文件前，请检查其中是否还包含个人网络信息。
 
 ## 许可证
 
-本项目采用 [GNU GPL v3](LICENSE)。随应用分发的 mihomo 同样采用 GPL v3；分发二进制时需提供相应许可证、完整对应源码及构建材料。当前脚本获取上游主源码归档，但不会自动汇集所有被链接的 Go 依赖源码，公开二进制分发前还需满足 [第三方声明](THIRD_PARTY_NOTICES.md) 和 [发布说明](docs/RELEASE.md) 中的要求。
+CampusLink 采用 [GNU GPL v3](LICENSE)。应用捆绑 GPL-3.0 的 mihomo 核心。若再分发编译包，须一并遵守 GPL 对应源码、依赖源码、许可证和构建材料要求，具体范围见[第三方声明](THIRD_PARTY_NOTICES.md)。
+
+<p align="center">
+  <a href="https://github.com/youzi-studio/CampusLink/releases"><strong>前往 Releases 获取超级链路 →</strong></a>
+</p>
