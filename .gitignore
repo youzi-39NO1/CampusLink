@@ -1,0 +1,37 @@
+# Local build products and downloaded dependencies
+.build/
+.swiftpm/
+dist/
+.DS_Store
+__pycache__/
+*.pyc
+
+# Historical captures describe the author's real network environment.
+/验证记录.json
+/交付脚本验收.json
+/翻墙验证记录.json
+
+# Keep the original machine-specific prototype locally, outside the new public source tree.
+/campus.py
+/arp_probe.py
+/prepare_proxy.py
+/mihomo.yaml
+/启动.command
+
+# Runtime state and private proxy credentials
+*.runtime.json
+*.runtime.yaml
+*.runtime.yml
+*.log
+/config.local.*
+/private/
+/configs/
+/.env
+/.env.*
+
+# Local signing identities and provisioning data
+*.p12
+*.pfx
+*.provisionprofile
+*.mobileprovision
+*.xcuserstate

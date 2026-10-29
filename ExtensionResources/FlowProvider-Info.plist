@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleDisplayName</key><string>CampusLink 网络分流</string>
+    <key>CFBundleExecutable</key><string>CampusFlowProvider</string>
+    <key>CFBundleIdentifier</key><string>io.github.campuslink.flow</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleName</key><string>CampusFlowProvider</string>
+    <key>CFBundlePackageType</key><string>SYSX</string>
+    <key>CFBundleShortVersionString</key><string>0.3.0</string>
+    <key>CFBundleVersion</key><string>4</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>NetworkExtension</key>
+    <dict>
+        <key>NEMachServiceName</key><string>__TEAM_IDENTIFIER_PREFIX__io.github.campuslink.flow</string>
+        <key>NEProviderClasses</key>
+        <dict>
+            <key>com.apple.networkextension.app-proxy</key><string>CampusTransparentProxyProvider</string>
+        </dict>
+    </dict>
+    <key>NSSystemExtensionUsageDescription</key>
+    <string>将普通 TCP 连接分配到 CampusLink 创建的虚拟网络出口。UDP、DNS 和本地连接保留系统路径。</string>
+</dict>
+</plist>
