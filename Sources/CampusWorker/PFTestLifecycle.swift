@@ -11,7 +11,7 @@ final class PFTestLifecycle {
     private(set) var snapshot = PFTestSnapshot()
     private var plan: PFTestPlan?
     private var token: String?
-    private var directory: URL?
+    private var directory: PrivateRuntimeDirectory?
     private var rulesLoaded = false
     private var enableReferenceUncertain = false
     private var withdrawing = false
@@ -33,6 +33,9 @@ final class PFTestLifecycle {
 
     func start(_ proposed: PFTestPlan, commandID: UUID) throws {
         guard !hasResources else { throw NetworkError("请先停止并完成上一轮 PF 验证清理。") }
+        if let failure = removeFiles() {
+            throw NetworkError("上一轮 PF 恢复文件尚未清理：\(failure)")
+        }
         defer { if plan == nil { removeFiles() } }
         snapshot = PFTestSnapshot(phase: .starting, commandID: commandID, targetAddress: proposed.configuration.targetAddress,
                                   exits: proposed.configuration.exits, detail: "正在检查并加载指定目标的双出口规则。")
@@ -48,7 +51,7 @@ final class PFTestLifecycle {
         }
         try prepareFiles(proposed)
         guard let directory else { throw NetworkError("无法建立 PF 实验工作目录。") }
-        let rulesPath = directory.appendingPathComponent("rules.pf").path
+        let rulesPath = try directory.fileURL("rules.pf").path
         _ = try run(["-n", "-a", proposed.anchorName, "-f", rulesPath])
         // Store ownership before the first mutation so even a partial load is
         // followed by cleanup. Every path/value below is generated, not IPC text.
@@ -59,11 +62,11 @@ final class PFTestLifecycle {
             enableReferenceUncertain = true
             try journal()
             let enableOutput = try run(["-E"])
-            let enableRecord = directory.appendingPathComponent("enable-output.txt")
+            let enableRecord = try directory.fileURL("enable-output.txt")
             // Preserve unexpected output for an administrator without putting
             // enable-reference tokens into the user-readable session log.
             try Data(enableOutput.utf8).write(to: enableRecord, options: .withoutOverwriting)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: enableRecord.path)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: directory.fileURL("enable-output.txt").path)
             token = try PFTestInspection.enableToken(output: enableOutput)
             enableReferenceUncertain = false
             try journal()
@@ -82,7 +85,7 @@ final class PFTestLifecycle {
             let failure = error.localizedDescription
             requestStop(commandID: commandID)
             snapshot.phase = .failed
-            snapshot.detail = "PF 加载失败：\(failure)" + (hasResources ? "；仍在撤销本次资源。" : "；本次资源已清理。")
+            snapshot.detail = "PF 加载失败：\(failure)" + (hasResources ? "；仍在撤销本次 PF 资源。" : self.directory != nil ? "；本次 PF 规则和启用引用已清理，仅恢复文件尚未清理。" : "；本次资源已清理。")
             throw error
         }
     }
@@ -98,9 +101,11 @@ final class PFTestLifecycle {
     func requestStop(commandID: UUID? = nil) {
         if let commandID { snapshot.commandID = commandID }
         guard hasResources else {
-            removeFiles()
-            snapshot.phase = .stopped; snapshot.isActive = false
-            snapshot.detail = "本次 PF 验证未运行，未更改其他规则。"
+            let fileFailure = removeFiles()
+            snapshot.phase = fileFailure == nil ? .stopped : .failed
+            snapshot.isActive = false
+            snapshot.detail = fileFailure.map { "本次 PF 规则和启用引用已清理；仅恢复文件清理失败：\($0)" }
+                ?? "本次 PF 验证未运行，未更改其他规则。"
             return
         }
         withdrawing = true
@@ -138,7 +143,7 @@ final class PFTestLifecycle {
                     throw NetworkError("本次 anchor 仍有规则，暂不移除出口。")
                 }
                 rulesLoaded = false
-                try journal()
+                journalStopProgress()
             }
             let states = try run(["-s", "states"])
             if PFTestInspection.hasRelatedStates(output: states, plan: plan) {
@@ -149,16 +154,18 @@ final class PFTestLifecycle {
             if let token {
                 _ = try run(["-X", token])
                 self.token = nil
-                try journal()
+                journalStopProgress()
             }
             guard !enableReferenceUncertain else {
                 throw NetworkError("无法确认本次 PF 启用引用，已保留管理员恢复记录；请核实 PF References，未猜测释放其他引用。")
             }
             self.plan = nil
             withdrawing = false; lastError = nil
-            removeFiles()
-            snapshot.phase = .stopped; snapshot.isActive = false
+            let fileFailure = removeFiles()
+            snapshot.phase = fileFailure == nil ? .stopped : .failed
+            snapshot.isActive = false
             snapshot.detail = "本次 PF 规则和相关 TCP 状态已结束，已释放本次启用引用；其他 PF 规则保持原状。"
+                + (fileFailure.map { "仅恢复文件清理失败：\($0)" } ?? "")
             log(snapshot.detail)
         } catch {
             withdrawing = true
@@ -169,17 +176,19 @@ final class PFTestLifecycle {
     }
 
     var recoveryMessage: String {
-        "PF 清理未完成，已保留虚拟出口。管理员恢复记录：\(directory?.path ?? "未建立")。"
+        if !hasResources, let directory {
+            return "本次 PF 规则和启用引用已清理；仅恢复文件尚未清理。管理员恢复记录：\(directory.path)。"
+        }
+        return "PF 清理未完成，已保留虚拟出口。管理员恢复记录：\(directory?.path ?? "未建立")。"
     }
 
     private func prepareFiles(_ plan: PFTestPlan) throws {
-        var template = Array("/private/tmp/campuslink-pf.XXXXXX".utf8CString)
-        guard let path = mkdtemp(&template) else { throw NetworkError("无法创建专用 PF 工作目录。") }
-        let root = URL(fileURLWithPath: String(cString: path), isDirectory: true)
+        let root = try PrivateRuntimeDirectory.create(parent: URL(fileURLWithPath: "/private/tmp", isDirectory: true),
+                                                     prefix: "campuslink-pf.")
         directory = root
         do {
-            try Data(plan.rules.utf8).write(to: root.appendingPathComponent("rules.pf"), options: .withoutOverwriting)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: root.appendingPathComponent("rules.pf").path)
+            try Data(plan.rules.utf8).write(to: root.fileURL("rules.pf"), options: .withoutOverwriting)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: root.fileURL("rules.pf").path)
         } catch { removeFiles(); throw error }
     }
 
@@ -191,14 +200,32 @@ final class PFTestLifecycle {
                                       "networkResources": networkRecovery,
                                       "target": plan.configuration.targetAddress,
                                       "exits": plan.configuration.exits.map { ["interface": $0.interfaceName, "address": $0.address] }]
-        let path = directory.appendingPathComponent("recovery.json")
+        let path = try directory.fileURL("recovery.json")
         try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys]).write(to: path, options: .atomic)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path.path)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: directory.fileURL("recovery.json").path)
     }
 
-    private func removeFiles() {
-        if let directory { try? FileManager.default.removeItem(at: directory) }
-        directory = nil
+    private func journalStopProgress() {
+        do { try journal() }
+        catch {
+            // Rule/token ownership already changed in PF. A file failure must
+            // not undo that confirmed state or prevent the remaining teardown.
+            log("PF 恢复记录更新失败：\(error.localizedDescription)；继续撤销本次 PF 资源，保留恢复目录记录。")
+        }
+    }
+
+    @discardableResult
+    private func removeFiles() -> String? {
+        guard let directory else { return nil }
+        do {
+            try directory.remove()
+            self.directory = nil
+            return nil
+        } catch {
+            let failure = "\(error.localizedDescription)；恢复目录：\(directory.path)。"
+            log("PF 专用恢复文件清理失败，已保留恢复记录：\(failure)")
+            return failure
+        }
     }
 
     private func rulesAreEmpty(_ output: String) -> Bool {

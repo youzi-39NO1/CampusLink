@@ -2,6 +2,38 @@
 
 记录日期：2026-10-29。当前验证覆盖离线生产逻辑、Swift 类型检查、arm64 debug 构建与空闲原生界面。实际局域网客户端、完整系统转发及故障恢复尚未完成验收；以下按证据范围记录。
 
+## 2026-10-30 私有恢复目录修复
+
+修复了 TUN 和历史 PF 代码中 `mkdtemp` 返回指针超出 Swift 数组借用生命周期后才转换为字符串的问题。优化后的 SIL 可见旧实现先释放缓冲区、再读取 C 字符串；读取出的空路径可使以 `/` 为工作目录的 Worker 将恢复目录错误定位到根目录。新实现使用共享的 `PrivateRuntimeDirectory`，在 `withUnsafeMutableBufferPointer` 闭包内复制路径，并在读写、权限更改及删除前校验专用路径、实际目录类型、0700 权限、有效用户及 device/inode 身份。
+
+TUN 将网络资源与恢复文件残留分别记录：仅文件清理失败时保持失败诊断和恢复目录，但不再把核心标为活跃；恢复目录权限后可再次清理。接管路由已确认撤销后的恢复记录写入错误不会阻止后续核心停止。停止后清空旧 TUN 标识，已记录的接口索引不匹配时也不会把同名替换接口当作本轮资源。PF 同样保留文件清理失败诊断，规则／启用引用已撤销后不重复释放引用。
+
+| 检查 | 结果 | 范围 |
+| --- | ---: | --- |
+| `bash scripts/test-private-runtime-directory.sh` | 12／12 通过，`swiftc -O` | 包含 256 轮创建、恢复记录读写、权限及删除；拒绝根路径、错误前缀、路径逃逸、符号链接、目录替换和权限变化；缺失目录可幂等清理，外部哨兵保持原样 |
+| `bash scripts/test-tun-cleanup.sh` | 8／8 通过，`swiftc -O` | TUN／LAN 私有文件创建后取消、仅文件清理失败时 inactive、保留旧记录、拒绝覆盖、恢复权限后重试、缺失目录及创建失败；禁止外部命令 |
+| `bash Tests/PFLifecycleValidation/run.sh` | 12／12 通过，Release 测试程序 | PF 命令全部模拟；新增文件清理失败回归，验证 inactive、保留记录和重试不重复释放 PF 引用 |
+| `bash scripts/test-tun-routes.sh` | 68／68 通过 | 本轮重跑；精确路由归属、接口替换、撤销失败与撤销后复核均使用模拟输入 |
+| Worker 集成类型检查、脚本语法及差异空白检查 | 通过 | `test-tun-cleanup.sh` 末尾对全部生产 Worker 源码执行 `swiftc -typecheck`；三份相关脚本通过 `bash -n`，`git diff --check` 通过 |
+
+上述离线修复阶段仅在临时目录编译和运行测试程序，没有构建、打包、安装或启动新 App，没有启动代理核心、执行真实 PF／路由修改或删除现有网桥与虚拟接口。以上不代表旧版 App 的残留会话已恢复；实际管理员 Worker 的完整启动、停止和异常恢复仍待真实网络验收。
+
+### 后续授权的本机安装验证
+
+用户随后要求修复 `/Applications/CampusLink.app`。执行 `bash scripts/build.sh --arch arm64 --core-dir .build/release-custom-core/arm64`，arm64 Release 增量编译成功（Swift 构建阶段 8.13 秒），复用原发布的 mihomo `v1.19.33`、`with_gvisor,no_easytier` 核心。App、Worker、历史 provider 和核心均为 arm64；plist、严格深度签名及签名后核心哈希校验通过。
+
+已替换 `/Applications/CampusLink.app` 并打开空闲概览，确认保留暴力聚合档及 128 个出口的配置，显示“系统聚合未启动”。安装后的 Worker 与新打包产物哈希一致，且不同于旧版 Worker；本地版本号仍为 `0.3.0`。再次核验安装签名和核心哈希后移除临时旧 App 备份。构建日志与安装回执保存在本地 `.build/install-fix-arm64.log` 和 `.build/local-install-receipt.json`，不作为公开源码内容。
+
+本次安装没有启动 Worker／核心或启用网络接管，没有删除旧会话遗留的网桥、虚拟接口或恢复记录，真实清理与转发行为尚未在线验收。
+
+### 后续授权的旧会话资源清理
+
+用户随后授权删除遗留网络资源。依据旧会话 `D715361C` 的创建日志、128 个出口的 IP／MAC 记录以及当前接口索引、peer 配对和网桥成员，逐项核对并通过 macOS 管理员授权清理：`feth100`–`feth355` 共 256 个接口、`bridge102`、128 条作用域默认路由及 128 条作用域子网路由。只删除精确路径、root 归属、0700 和 device/inode 符合记录的空目录 `/private/var/run/campuslink-tun.XkGvbh`；保留恢复诊断日志和生产锁文件。
+
+清理脚本在最后处理物理网卡前遇到 `en16` 接口状态变化，按身份保护规则暂停。重新核对后所有 feth 已消失、旧网桥已空、`en16` 身份及 MAC 与原记录一致，随后只销毁空网桥并以 `rmdir` 移除空目录，没有修改或销毁物理网卡。最终确认目标接口及其 IPv4 路由全部消失，所有保留接口的索引一致，默认路由继续通过 `en0`，原系统代理配置保持；`en16` 最终恢复 active、1000baseT。直连 HTTPS 检查返回 HTTP 200。
+
+修复版 `/Applications/CampusLink.app` 已重新打开；没有启动 Worker／核心或再次接管网络。该次人工清理验证的是旧资源的归属和移除结果，不代表新 Worker 的完整启动／停止流程已经在线验收。详细清理日志、前后快照与结果保存在本地 `.build/stale-network-cleanup-20261030/`，不加入公开源码。
+
 ## 构建与静态检查
 
 | 检查 | 结果 | 范围 |

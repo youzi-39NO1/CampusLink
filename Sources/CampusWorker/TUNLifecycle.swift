@@ -20,12 +20,13 @@ final class TUNLifecycle {
     private let log: (String) -> Void
     private let shouldStop: () -> Bool
     private let progress: () -> Void
+    private let makeDirectory: () throws -> PrivateRuntimeDirectory
     private(set) var snapshot = TunSnapshot()
     private(set) var lanProxySnapshot = LANProxySnapshot()
     private var lanProxySettings: LANProxySettings?
     private var lanProxyBinding: LANProxyBinding?
     private var activeExitIndices: [String: UInt32] = [:]
-    private var directory: URL?
+    private var directory: PrivateRuntimeDirectory?
     private var core: CoreProcess?
     private var lockFD: Int32 = -1
     private var interfaceIndex: UInt32?
@@ -50,12 +51,39 @@ final class TUNLifecycle {
         TUNRouteOwnership(run: run, interfaceIndex: { if_nametoindex($0) })
     }
 
-    var hasResources: Bool { !routes.isEmpty || core != nil || directory != nil }
+    var hasResources: Bool { hasNetworkResources || directory != nil }
+
+    /// A failed file removal must not claim the forwarding core is still live.
+    /// Keep hasResources conservative so recovery files are not overwritten.
+    var hasNetworkResources: Bool {
+        !routes.isEmpty || core != nil || hasPendingTUNInterface
+    }
+
+    private var hasPendingTUNInterface: Bool {
+        guard let name = snapshot.interfaceName else { return false }
+        let currentIndex = if_nametoindex(name)
+        guard currentIndex != 0 else { return false }
+        // Startup may fail before readiness records the index. Once recorded,
+        // a different index belongs to another interface, even at the same name.
+        return interfaceIndex.map { $0 == currentIndex } ?? true
+    }
+
+    var cleanupBlockingMessage: String {
+        if hasNetworkResources {
+            return "系统接管路由、TUN 接口或代理核心尚未确认停止；保留虚拟出口和恢复记录，未继续删除其依赖接口。"
+        }
+        return "本次接管路由、TUN 接口和代理核心均已确认停止，但私有恢复文件尚未清理；保留虚拟出口和恢复记录，未报告全部清理完成。"
+    }
 
     init(run: @escaping (String, [String], Bool) throws -> String,
          log: @escaping (String) -> Void, shouldStop: @escaping () -> Bool,
-         progress: @escaping () -> Void = {}) {
+         progress: @escaping () -> Void = {},
+         makeDirectory: @escaping () throws -> PrivateRuntimeDirectory = {
+             try PrivateRuntimeDirectory.create(parent: URL(fileURLWithPath: "/private/var/run", isDirectory: true),
+                                                prefix: "campuslink-tun.")
+         }) {
         self.run = run; self.log = log; self.shouldStop = shouldStop; self.progress = progress
+        self.makeDirectory = makeDirectory
     }
 
     deinit { releaseLock() }
@@ -145,9 +173,9 @@ final class TUNLifecycle {
             address = tunAddress
             secret = UUID().uuidString.replacingOccurrences(of: "-", with: "")
                 + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            controllerPath = directory.appendingPathComponent("control.sock").path
+            controllerPath = try directory.fileURL("control.sock").path
             let binary = try bundledCore()
-            let executable = directory.appendingPathComponent("mihomo")
+            let executable = try directory.fileURL("mihomo")
             try binary.write(to: executable, options: .withoutOverwriting)
             try setMode(executable, 0o700)
             // Verify the immutable, root-owned execution copy as well.
@@ -158,16 +186,14 @@ final class TUNLifecycle {
                 tunAddress: tunAddress, bypassCIDRs: ["\(bypassNetwork)/\(prefix)"],
                 dnsServers: dnsServers, controllerPath: controllerPath, secret: secret, tunEnabled: false,
                 aggregationMode: aggregationMode)
-            let configurationPath = directory.appendingPathComponent("config.json")
-            try configuration.write(to: configurationPath, options: .withoutOverwriting)
+            let configurationPath = try directory.fileURL("config.json")
+            try configuration.write(to: directory.fileURL("config.json"), options: .withoutOverwriting)
             try setMode(configurationPath, 0o600)
             try journal()
             try checkStop()
             // This checks syntax only. The dry run uses the same private files
             // as the real process and cannot accept a user-selected config.
-            core = try CoreProcess(executable: executable.path,
-                                   arguments: ["-t", "-d", directory.path, "-f", configurationPath.path],
-                                   redact: secret, log: log)
+            core = try launchCore(executable: executable, configurationPath: configurationPath, dryRun: true)
             try journal()
             try waitForDryRun()
             core = nil
@@ -176,9 +202,7 @@ final class TUNLifecycle {
             guard if_nametoindex(tunName) == 0 else {
                 throw NetworkError("预留的 TUN 名称已被其他程序占用，未接管该接口。")
             }
-            core = try CoreProcess(executable: executable.path,
-                                   arguments: ["-d", directory.path, "-f", configurationPath.path],
-                                   redact: secret, log: log)
+            core = try launchCore(executable: executable, configurationPath: configurationPath)
             try journal()
             // Probe with no utun and no /1 routes. A failed check cannot opt
             // the computer into an unverified outbound pool. With TUN disabled
@@ -196,7 +220,7 @@ final class TUNLifecycle {
                 throw NetworkError("预留的 TUN 名称已被其他程序占用，未接管该接口。")
             }
             // The old process has exited; its private Unix socket is ours.
-            if unlink(controllerPath) != 0, errno != ENOENT {
+            if unlink(try directory.fileURL("control.sock").path) != 0, errno != ENOENT {
                 throw NetworkError("无法清理探测核心的私有控制套接字。")
             }
             let finalConfiguration = try TunConfiguration.build(
@@ -204,16 +228,14 @@ final class TUNLifecycle {
                 tunAddress: tunAddress, bypassCIDRs: ["\(bypassNetwork)/\(prefix)"],
                 dnsServers: dnsServers, controllerPath: controllerPath, secret: secret,
                 aggregationMode: aggregationMode)
-            try finalConfiguration.write(to: configurationPath, options: .atomic)
+            try finalConfiguration.write(to: directory.fileURL("config.json"), options: .atomic)
             try setMode(configurationPath, 0o600)
             activeExits = passingExits
             snapshot.exitCount = passingExits.count
             snapshot.interfaceName = tunName
             snapshot.detail = "\(passingExits.count) / \(exits.count) 个出口通过 HTTPS 探测，正在准备 TUN；系统路由尚未接管。"
             try journal()
-            core = try CoreProcess(executable: executable.path,
-                                   arguments: ["-d", directory.path, "-f", configurationPath.path],
-                                   redact: secret, log: log)
+            core = try launchCore(executable: executable, configurationPath: configurationPath)
             try journal()
             try waitForReadiness(tunName: tunName, tunAddress: tunAddress)
             guard let index = interfaceIndex, index != 0 else { throw NetworkError("无法确认 TUN 接口归属。") }
@@ -242,10 +264,10 @@ final class TUNLifecycle {
             log("系统 IPv4 接管已启用：\(tunName)，\(passingExits.count) / \(exits.count) 个出口通过 \(TunHealthProbe.url) 探测；系统 DNS 设置未修改，核心 DNS 绑定通过探测的虚拟出口。")
         } catch {
             let reason = error.localizedDescription
-            let warnings = stop()
+            _ = stop()
             snapshot.phase = .failed
-            snapshot.isActive = hasResources
-            snapshot.detail = "系统接管启动失败：\(reason)" + (warnings.isEmpty ? "；本次接管资源已撤销。" : "；清理未完成，保留出口和恢复记录。")
+            snapshot.isActive = hasNetworkResources
+            snapshot.detail = "系统接管启动失败：\(reason)" + (hasResources ? "；\(cleanupBlockingMessage)" : "；本次接管资源已撤销。")
             throw error
         }
     }
@@ -277,18 +299,18 @@ final class TUNLifecycle {
             guard let directory else { throw NetworkError("无法创建局域网代理私有目录。") }
             secret = UUID().uuidString.replacingOccurrences(of: "-", with: "")
                 + UUID().uuidString.replacingOccurrences(of: "-", with: "")
-            controllerPath = directory.appendingPathComponent("control.sock").path
-            let executable = directory.appendingPathComponent("mihomo")
+            controllerPath = try directory.fileURL("control.sock").path
+            let executable = try directory.fileURL("mihomo")
             try bundledCore().write(to: executable, options: .withoutOverwriting)
             try setMode(executable, 0o700)
             try verifySignature(executable, nested: false)
             let dnsServers = try systemDNSServers()
-            let configurationPath = directory.appendingPathComponent("config.json")
+            let configurationPath = try directory.fileURL("config.json")
             let probeConfiguration = try TunConfiguration.buildLANProxy(
                 exits: exits, physicalInterface: physicalInterface, dnsServers: dnsServers,
                 controllerPath: controllerPath, secret: secret, settings: settings,
                 bindingCIDR: binding.cidr, exposeLAN: false, aggregationMode: aggregationMode)
-            try probeConfiguration.write(to: configurationPath, options: .withoutOverwriting)
+            try probeConfiguration.write(to: directory.fileURL("config.json"), options: .withoutOverwriting)
             try setMode(configurationPath, 0o600)
             try journal()
             core = try launchCore(executable: executable, configurationPath: configurationPath, dryRun: true)
@@ -311,14 +333,14 @@ final class TUNLifecycle {
             try checkStop()
             try inspectLANNetwork()
             try checkProxyPort(address: settings.listenAddress, port: settings.port)
-            if unlink(controllerPath) != 0, errno != ENOENT {
+            if unlink(try directory.fileURL("control.sock").path) != 0, errno != ENOENT {
                 throw NetworkError("无法清理局域网探测核心的私有控制套接字。")
             }
             let finalConfiguration = try TunConfiguration.buildLANProxy(
                 exits: passingExits, physicalInterface: physicalInterface, dnsServers: dnsServers,
                 controllerPath: controllerPath, secret: secret, settings: settings,
                 bindingCIDR: binding.cidr, exposeLAN: true, aggregationMode: aggregationMode)
-            try finalConfiguration.write(to: configurationPath, options: .atomic)
+            try finalConfiguration.write(to: directory.fileURL("config.json"), options: .atomic)
             try setMode(configurationPath, 0o600)
             activeExits = passingExits
             activeExitIndices = activeExitIndices.filter { name, _ in passingExits.contains { $0.interfaceName == name } }
@@ -339,16 +361,21 @@ final class TUNLifecycle {
             log("局域网分流代理已启动：\(settings.listenAddress):\(settings.port)，来源网段 \(binding.cidr)，\(passingExits.count) / \(exits.count) 个出口入池；未接管本机系统流量。")
         } catch {
             let reason = error.localizedDescription
-            let warnings = stop()
+            _ = stop()
             lanProxySnapshot.phase = .failed
-            lanProxySnapshot.isActive = hasResources
-            lanProxySnapshot.detail = "局域网代理启动失败：\(reason)" + (warnings.isEmpty ? "；本次核心已停止。" : "；清理未完成，保留出口和恢复记录。")
+            lanProxySnapshot.isActive = hasNetworkResources
+            lanProxySnapshot.detail = "局域网代理启动失败：\(reason)" + (hasResources ? "；\(cleanupBlockingMessage)" : "；本次核心已停止。")
             throw error
         }
     }
 
     private func launchCore(executable: URL, configurationPath: URL, dryRun: Bool = false) throws -> CoreProcess {
         guard let directory else { throw NetworkError("核心私有目录尚未建立。") }
+        _ = try directory.validatedURL()
+        guard executable == (try directory.fileURL("mihomo")),
+              configurationPath == (try directory.fileURL("config.json")) else {
+            throw NetworkError("核心执行文件或配置不属于本轮私有目录。")
+        }
         let arguments = (dryRun ? ["-t"] : []) + ["-d", directory.path, "-f", configurationPath.path]
         var redactions = [secret]
         if let settings = lanProxySettings {
@@ -399,8 +426,8 @@ final class TUNLifecycle {
             let reason = error.localizedDescription
             _ = stop()
             lanProxySnapshot.phase = .failed
-            lanProxySnapshot.isActive = hasResources
-            lanProxySnapshot.detail = "局域网代理已中止：\(reason)" + (hasResources ? " 清理未确认，保留出口。" : " 本次代理核心已停止。")
+            lanProxySnapshot.isActive = hasNetworkResources
+            lanProxySnapshot.detail = "局域网代理已中止：\(reason)" + (hasResources ? " \(cleanupBlockingMessage)" : " 本次代理核心已停止。")
             throw error
         }
     }
@@ -503,8 +530,8 @@ final class TUNLifecycle {
             let reason = error.localizedDescription
             _ = stop()
             snapshot.phase = .failed
-            snapshot.isActive = hasResources
-            snapshot.detail = "系统接管已中止：\(reason)" + (hasResources ? " 清理未确认，保留出口。" : " 已撤销本次接管路由。")
+            snapshot.isActive = hasNetworkResources
+            snapshot.detail = "系统接管已中止：\(reason)" + (hasResources ? " \(cleanupBlockingMessage)" : " 已撤销本次接管路由。")
             throw error
         }
     }
@@ -516,16 +543,17 @@ final class TUNLifecycle {
         let isLANProxy = lanProxySettings != nil
         if isLANProxy {
             lanProxySnapshot.phase = .stopping
-            lanProxySnapshot.isActive = hasResources
+            lanProxySnapshot.isActive = hasNetworkResources
         } else {
             snapshot.phase = .stopping
-            snapshot.isActive = hasResources
+            snapshot.isActive = hasNetworkResources
         }
         for cidr in routes.reversed() {
             do {
                 try routeOwnership.withdraw(cidr, tunName: snapshot.interfaceName, index: interfaceIndex)
                 routes.removeAll { $0 == cidr }
-                try journal()
+                do { try journal() }
+                catch { warnings.append("接管路由已撤销，但恢复记录更新失败：\(error.localizedDescription)") }
             } catch { warnings.append(error.localizedDescription) }
         }
         // With an unconfirmed route, keep the healthy core alive. Removing
@@ -536,22 +564,26 @@ final class TUNLifecycle {
                 else { self.core = nil }
             }
             if core == nil, let directory {
-                let tunStillPresent = snapshot.interfaceName.map { if_nametoindex($0) != 0 } ?? false
-                if tunStillPresent {
+                if hasPendingTUNInterface {
                     warnings.append("核心已停止，但本轮 utun 仍存在；保留恢复目录和出口，未报告清理完成。")
                 } else {
-                    do { try FileManager.default.removeItem(at: directory); self.directory = nil }
+                    // Do not let a later VPN reusing this name turn a file-only
+                    // retry into a claim that our old interface is still live.
+                    snapshot.interfaceName = nil; interfaceIndex = nil
+                    do { try directory.remove(); self.directory = nil }
                     catch { warnings.append("核心已停止，但私有恢复目录清理失败：\(error.localizedDescription)") }
                 }
             }
         }
         if hasResources {
-            let detail = "\(isLANProxy ? "局域网代理" : "系统接管")清理未完成；保留虚拟出口。恢复记录：\(directory?.appendingPathComponent("recovery.json").path ?? "未建立")。"
+            let record = directory.map { "\($0.path)/recovery.json" } ?? "未建立"
+            let detail = "\(cleanupBlockingMessage) 恢复记录：\(record)。"
             if isLANProxy {
-                lanProxySnapshot.phase = .failed; lanProxySnapshot.isActive = true
+                lanProxySnapshot.phase = .failed; lanProxySnapshot.isActive = hasNetworkResources
                 lanProxySnapshot.detail = detail
             } else {
-                snapshot.phase = .failed; snapshot.isActive = true
+                snapshot.phase = .failed; snapshot.isActive = hasNetworkResources
+                if !hasNetworkResources { snapshot.proxyPort = nil }
                 snapshot.detail = detail
             }
             do { try journal() } catch { warnings.append("恢复记录更新失败：\(error.localizedDescription)") }
@@ -564,7 +596,8 @@ final class TUNLifecycle {
                 snapshot.proxyPort = nil
                 snapshot.detail = "本次系统接管路由和核心已停止；原默认路由、DNS 和其他软件的配置未改写。"
             }
-            interfaceIndex = nil; address = nil; activeExits = []
+            snapshot.interfaceName = nil; interfaceIndex = nil
+            address = nil; activeExits = []
             activeExitIndices = [:]
             health = TunHealthState()
             lastHealthCheck = 0; lastRouteInspection = 0
@@ -599,15 +632,16 @@ final class TUNLifecycle {
         if lockFD >= 0 { _ = flock(lockFD, LOCK_UN); close(lockFD); lockFD = -1 }
     }
 
-    private func prepareDirectory() throws {
-        var template = Array("/private/var/run/campuslink-tun.XXXXXX".utf8CString)
-        guard let path = mkdtemp(&template) else { throw NetworkError("无法创建 root 专用核心目录。") }
-        directory = URL(fileURLWithPath: String(cString: path), isDirectory: true)
-        guard let directory else { throw NetworkError("核心目录未建立。") }
-        try setMode(directory, 0o700)
+    func prepareDirectory() throws {
+        guard directory == nil else { throw NetworkError("上一轮核心私有目录尚未清理。") }
+        directory = try makeDirectory()
+        _ = try directory?.validatedURL()
     }
 
     private func setMode(_ path: URL, _ mode: Int) throws {
+        guard let directory, path == (try directory.fileURL(path.lastPathComponent)) else {
+            throw NetworkError("拒绝更改本轮私有目录之外的文件权限。")
+        }
         try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: path.path)
     }
 
@@ -1069,7 +1103,7 @@ final class TUNLifecycle {
                 : "Stop only the stamped core process group and confirm it exits, then release this session's virtual exits. No system takeover routes were installed.",
             "phase": lanProxySettings == nil ? snapshot.phase.rawValue : lanProxySnapshot.phase.rawValue
         ]
-        let path = directory.appendingPathComponent("recovery.json")
+        let path = try directory.fileURL("recovery.json")
         try JSONSerialization.data(withJSONObject: record, options: [.prettyPrinted, .sortedKeys]).write(to: path, options: .atomic)
         try setMode(path, 0o600)
     }

@@ -607,6 +607,7 @@ private final class Worker {
                     let warnings = tun.stop()
                     for warning in warnings where !cleanupWarnings.contains(warning) { cleanupWarnings.append(warning) }
                     if tun.hasResources {
+                        progressMessage = tun.cleanupBlockingMessage
                         try? heartbeat(force: true)
                         Thread.sleep(forTimeInterval: 0.5)
                         continue
@@ -884,7 +885,7 @@ private final class Worker {
             let warnings = tun.stop()
             for warning in warnings where !cleanupWarnings.contains(warning) { cleanupWarnings.append(warning) }
             if tun.hasResources {
-                warn("系统接管路由或代理核心尚未确认停止；保留虚拟出口和恢复记录，未继续删除其依赖接口。")
+                warn(tun.cleanupBlockingMessage)
                 return cleanupWarnings
             }
         }

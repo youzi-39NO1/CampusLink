@@ -11,6 +11,7 @@ trap 'rm -rf -- "${TASK_TEST_DIRECTORY}"' EXIT
 mkdir -p "${TASK_TEST_DIRECTORY}/Sources/CampusNetwork" "${TASK_TEST_DIRECTORY}/Sources/PFLifecycleValidation"
 cp "${TASK_ROOT}/Sources/CampusNetwork/"*.swift "${TASK_TEST_DIRECTORY}/Sources/CampusNetwork/"
 cp "${TASK_ROOT}/Sources/CampusWorker/PFTestLifecycle.swift" "${TASK_TEST_DIRECTORY}/Sources/PFLifecycleValidation/"
+cp "${TASK_ROOT}/Sources/CampusWorker/PrivateRuntimeDirectory.swift" "${TASK_TEST_DIRECTORY}/Sources/PFLifecycleValidation/"
 cp "${TASK_ROOT}/Tests/PFLifecycleValidation/main.swift" "${TASK_TEST_DIRECTORY}/Sources/PFLifecycleValidation/main.swift"
 cat > "${TASK_TEST_DIRECTORY}/Package.swift" <<'SWIFT'
 // swift-tools-version: 5.9
@@ -20,4 +21,4 @@ let package = Package(
     targets: [.target(name: "CampusNetwork"),
               .executableTarget(name: "PFLifecycleValidation", dependencies: ["CampusNetwork"])])
 SWIFT
-swift run --package-path "${TASK_TEST_DIRECTORY}" PFLifecycleValidation
+swift run --configuration release --package-path "${TASK_TEST_DIRECTORY}" PFLifecycleValidation

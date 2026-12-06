@@ -46,6 +46,7 @@ final class FakePF {
     var failParseOnce = false
     var invalidEnableOutput = false
     var omitReadbackLabels = false
+    var restrictDirectoryAfterRelease = false
     var rulesPath: URL?
     var workingDirectory: URL? { rulesPath?.deletingLastPathComponent() }
 
@@ -73,6 +74,9 @@ final class FakePF {
             try require(enabledReference, "只能释放持有的引用")
             if failReleaseOnce { failReleaseOnce = false; throw NetworkError("simulated PF reference release failure") }
             enabledReference = false
+            if restrictDirectoryAfterRelease, let workingDirectory {
+                try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: workingDirectory.path)
+            }
             return ""
         }
         if arguments.count == 5, arguments[0] == "-n", arguments[1] == "-a", arguments[2] == plan.anchorName, arguments[3] == "-f" {
@@ -295,6 +299,41 @@ check("启用成功但token不明保留恢复记录不假装完成") {
     lifecycle.requestStop(); lifecycle.poll(force: true)
     try require(lifecycle.hasResources && lifecycle.snapshot.isActive && FileManager.default.fileExists(atPath: recoveryURL.path), "无法确认引用时继续保留记录和出口")
     try require(fake.commands.filter { $0.first == "-X" }.isEmpty && fake.numberOf(["-E"]) == 1, "不可猜token释放或再次增加引用")
+    try fake.assertNoGlobalMutations()
+}
+check("引用已释放后恢复文件失败不误报PF活跃并可重试清理") {
+    let fake = FakePF(try makePlan())
+    defer {
+        if let directory = fake.workingDirectory {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        }
+        fake.removeTestFiles()
+    }
+    let lifecycle = fake.lifecycle()
+    try lifecycle.start(fake.plan, commandID: UUID())
+    let directory = fake.workingDirectory!
+    let journalURL = directory.appendingPathComponent("recovery.json")
+    fake.restrictDirectoryAfterRelease = true
+    lifecycle.requestStop()
+    try require(!lifecycle.hasResources && !lifecycle.snapshot.isActive && !lifecycle.isStopping,
+                "文件失败不得把已结束的PF资源标为活跃或保留出口")
+    try require(!fake.enabledReference && !fake.natLoaded && !fake.rulesLoaded,
+                "即使恢复记录无法更新也必须完成PF规则和引用释放")
+    try require(lifecycle.snapshot.phase == .failed && lifecycle.snapshot.detail.contains("仅恢复文件清理失败"),
+                "文件失败应单独可见")
+    try require(FileManager.default.fileExists(atPath: journalURL.path), "文件清理失败时必须保留恢复记录")
+    try require(lifecycle.recoveryMessage.contains("仅恢复文件尚未清理") && lifecycle.recoveryMessage.contains(directory.path),
+                "保留目录归属且准确区分文件与PF资源")
+    try require(fake.logs.contains { $0.contains("PF 恢复记录更新失败") }, "恢复文件更新失败必须记录")
+    lifecycle.requestStop()
+    try require(lifecycle.snapshot.phase == .failed && fake.numberOf(["-X", fake.token]) == 1,
+                "目录仍不可清理时重试不得再次释放引用")
+    try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+    lifecycle.requestStop()
+    try require(lifecycle.snapshot.phase == .stopped && !lifecycle.snapshot.isActive && !lifecycle.hasResources,
+                "目录恢复后应完成剩余文件清理")
+    try require(!FileManager.default.fileExists(atPath: directory.path) && fake.numberOf(["-X", fake.token]) == 1,
+                "重试仅移除保留的恢复文件，不得重复释放PF引用")
     try fake.assertNoGlobalMutations()
 }
 
