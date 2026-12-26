@@ -4,13 +4,13 @@
   <p><strong>干掉你的学校&公司可悲的限速</strong></p>
   <p>一张有线网卡 · 多个虚拟出口 · 新连接轮询分流</p>
   <p>
-    <a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><img alt="最新版本" src="https://img.shields.io/github/v/release/youzi-studio/CampusLink?include_prereleases&display_name=tag&style=flat-square&color=34b69a" /></a>
-    <a href="https://github.com/youzi-studio/CampusLink/releases"><img alt="macOS" src="https://img.shields.io/badge/platform-macOS%2013%2B-1d6470?style=flat-square" /></a>
-    <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/github/license/youzi-studio/CampusLink?style=flat-square&color=486bba" /></a>
-    <a href="https://github.com/youzi-studio/CampusLink/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/youzi-studio/CampusLink?style=flat-square&color=d48b38" /></a>
+    <a href="https://github.com/youzi-39NO1/CampusLink/releases/tag/v0.3.0"><img alt="最新版本" src="https://img.shields.io/github/v/release/youzi-39NO1/CampusLink?include_prereleases&display_name=tag&style=flat-square&color=34b69a" /></a>
+    <a href="https://github.com/youzi-39NO1/CampusLink/releases"><img alt="macOS" src="https://img.shields.io/badge/platform-macOS%2013%2B-1d6470?style=flat-square" /></a>
+    <a href="LICENSE"><img alt="GPL-3.0" src="https://img.shields.io/github/license/youzi-39NO1/CampusLink?style=flat-square&color=486bba" /></a>
+    <a href="https://github.com/youzi-39NO1/CampusLink/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/youzi-39NO1/CampusLink?style=flat-square&color=d48b38" /></a>
   </p>
   <p>
-    <a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>下载 macOS 版本 →</strong></a>
+    <a href="https://github.com/youzi-39NO1/CampusLink/releases/tag/v0.3.0"><strong>下载 macOS 版本 →</strong></a>
     &nbsp;·&nbsp;
     <a href="使用说明.md">使用说明</a>
     &nbsp;·&nbsp;
@@ -39,13 +39,13 @@
     <td width="50%" valign="top">
       <h3>Apple Silicon</h3>
       <p>适用于 M1、M2、M3、M4 系列 Mac</p>
-      <p><a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
+      <p><a href="https://github.com/youzi-39NO1/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
       <p>下载名称包含 <code>arm64</code> 的 ZIP，并校验配套 <code>.sha256</code> 文件。</p>
     </td>
     <td width="50%" valign="top">
       <h3>Intel</h3>
       <p>适用于支持 macOS 13+ 的 Intel Mac</p>
-      <p><a href="https://github.com/youzi-studio/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
+      <p><a href="https://github.com/youzi-39NO1/CampusLink/releases/tag/v0.3.0"><strong>查看最新版本与下载文件 →</strong></a></p>
       <p>下载名称包含 <code>x86_64</code> 的 ZIP，并校验配套 <code>.sha256</code> 文件。尚未在 Intel 真机上验收。</p>
     </td>
   </tr>
@@ -53,7 +53,7 @@
 
 **首次打开：** 下载并解压 ZIP，将 `CampusLink.app` 移至“应用程序”。本预览采用本地临时签名，尚未通过 Apple 公证；macOS 首次拦截时，可在 Finder 中按住 Control 点按应用并选择“打开”。运行网络功能时，系统会请求管理员授权。
 
-每个版本的发布说明、校验值及对应源码见 [GitHub Releases](https://github.com/youzi-studio/CampusLink/releases)。
+每个版本的发布说明、校验值及对应源码见 [GitHub Releases](https://github.com/youzi-39NO1/CampusLink/releases)。
 
 ## 功能一览
 
@@ -119,7 +119,7 @@ macOS 在所选私有 IPv4 与端口上开放 HTTP、HTTPS CONNECT 和 SOCKS5 TC
 需要 macOS 13+、Swift 5.9+、Xcode 或 Command Line Tools、Python 3，以及对应 SDK。
 
 ```sh
-git clone https://github.com/youzi-studio/CampusLink.git
+git clone https://github.com/youzi-39NO1/CampusLink.git
 cd CampusLink
 
 # Apple Silicon
@@ -182,5 +182,5 @@ bash scripts/build.sh --arch x86_64
 CampusLink 采用 [GNU GPL v3](LICENSE)。应用捆绑 GPL-3.0 的 mihomo 核心。若再分发编译包，须一并遵守 GPL 对应源码、依赖源码、许可证和构建材料要求，具体范围见[第三方声明](THIRD_PARTY_NOTICES.md)。
 
 <p align="center">
-  <a href="https://github.com/youzi-studio/CampusLink/releases"><strong>前往 Releases 获取超级链路 →</strong></a>
+  <a href="https://github.com/youzi-39NO1/CampusLink/releases"><strong>前往 Releases 获取超级链路 →</strong></a>
 </p>
